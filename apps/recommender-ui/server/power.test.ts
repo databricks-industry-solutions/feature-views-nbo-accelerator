@@ -5,7 +5,7 @@ const DAY = 24 * 60 * 60_000;
 
 // A fake workspace: a Lakebase endpoint whose PATCH flips spec.disabled (a disabled compute reports IDLE and refuses
 // connections), one live feature with a scheduled batch materialization job, and that job's run history.
-function workspace(disabled = false, state = 'ACTIVE', lastSuccessMs: number | null = Date.now() - 60_000) {
+function workspace(disabled = false, state = 'ACTIVE', lastSuccessMs: number | null = Date.now() - 60_000, jobVisible = true) {
   const ep = { disabled, state };
   const schedule = { quartz_cron_expression: '0 0 2 * * ?', timezone_id: 'UTC', pause_status: 'UNPAUSED' };
   const calls: string[] = [];
@@ -32,6 +32,10 @@ function workspace(disabled = false, state = 'ACTIVE', lastSuccessMs: number | n
     if (path === '/api/2.1/jobs/run-now') {
       runs.unshift({ run_id: 2, end_time: Date.now(), state: { life_cycle_state: 'TERMINATED', result_state: 'SUCCESS' } });
       return { run_id: 2 } as T;
+    }
+    if (path.startsWith('/api/2.1/jobs/get') && !jobVisible) {
+      // A system-managed materialization job: the Jobs API does not show it.
+      throw new Error('GET /api/2.1/jobs/get 400: {"error_code":"INVALID_PARAMETER_VALUE","message":"Job 55 does not exist."}');
     }
     if (path.startsWith('/api/2.1/jobs/get')) return { settings: { schedule: { ...schedule } } } as T;
     if (path === '/api/2.1/jobs/update') {
@@ -88,6 +92,22 @@ describe('demo power', () => {
     await start(never);
     await catchUpBatch();
     expect(never.calls).toEqual(['POST /api/2.1/jobs/run-now']);
+  });
+
+  it('leaves a system-managed batch job alone on Turn off and Warm up', async () => {
+    const ws = workspace(false, 'ACTIVE', Date.now() - 2 * DAY, false);
+    await start(ws);
+    holdPaused();
+    await pause();
+    expect(ws.ep.disabled).toBe(true);
+    await resume();
+    await catchUpBatch();
+    expect(ws.ep.disabled).toBe(false);
+    expect(ws.calls).toEqual([
+      'PATCH /api/2.0/postgres/projects/p/branches/b/endpoints/e',
+      'PATCH /api/2.0/postgres/projects/p/branches/b/endpoints/e',
+    ]); // no jobs/update or run-now on a job the Jobs API cannot see
+    expect(powerStatus()).toMatchObject({ paused: false, error: null });
   });
 
   it('re-disables a compute that is enabled and idle while paused', async () => {

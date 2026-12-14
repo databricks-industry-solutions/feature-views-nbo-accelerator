@@ -126,26 +126,44 @@ export async function resume(): Promise<void> {
 
 type Run = { run_id: number; end_time?: number; state?: { life_cycle_state?: string; result_state?: string; state_message?: string } };
 
-async function batchJobs(d: PowerDeps): Promise<number[]> {
-  const jobs = new Set<number>();
+type Schedule = { quartz_cron_expression: string; timezone_id: string; pause_status?: string };
+type BatchJob = { id: number; schedule?: Schedule };
+
+// Jobs already reported as not visible, so the log says it once per job.
+const notVisible = new Set<number>();
+
+/** The scheduled batch materialization jobs of the live features that the Jobs API can see. In a workspace with
+ *  system-managed jobs, Feature Engineering's materialization jobs are not visible there ("Job <id> does not
+ *  exist"). Feature Engineering still runs them on their own schedule, so the app leaves them alone. */
+async function batchJobs(d: PowerDeps): Promise<BatchJob[]> {
+  const ids = new Set<number>();
   for (const feature of d.features ?? []) {
     const r = await d.api<{ materialized_features?: { job_id?: number; streaming_mode?: unknown; cron_schedule_trigger?: unknown }[] }>(
       'GET', `/api/2.0/feature-engineering/materialized-features?feature_name=${encodeURIComponent(feature)}`);
-    for (const m of r.materialized_features ?? []) if (!m.streaming_mode && m.cron_schedule_trigger && m.job_id) jobs.add(m.job_id);
+    for (const m of r.materialized_features ?? []) if (!m.streaming_mode && m.cron_schedule_trigger && m.job_id) ids.add(m.job_id);
   }
-  return [...jobs];
+  const jobs: BatchJob[] = [];
+  for (const id of ids) {
+    try {
+      const job = await d.api<{ settings?: { schedule?: Schedule } }>('GET', `/api/2.1/jobs/get?job_id=${id}`);
+      jobs.push({ id, schedule: job.settings?.schedule });
+    } catch (e) {
+      if (!/does not exist|RESOURCE_DOES_NOT_EXIST/i.test(String(e))) throw e;
+      if (!notVisible.has(id)) {
+        notVisible.add(id);
+        console.log(`[power] batch materialization job ${id} is system-managed (not in the Jobs API): Feature Engineering runs it on its schedule`);
+      }
+    }
+  }
+  return jobs;
 }
 
-type Schedule = { quartz_cron_expression: string; timezone_id: string; pause_status?: string };
-
-/** Pause or resume the schedule of every scheduled batch materialization job of the live features. */
-async function setBatchSchedules(d: PowerDeps, status: 'PAUSED' | 'UNPAUSED') {
-  for (const jobId of await batchJobs(d)) {
-    const job = await d.api<{ settings?: { schedule?: Schedule } }>('GET', `/api/2.1/jobs/get?job_id=${jobId}`);
-    const schedule = job.settings?.schedule;
+/** Pause or resume the schedule of every visible scheduled batch materialization job of the live features. */
+async function setBatchSchedules(d: PowerDeps, status: 'PAUSED' | 'UNPAUSED', jobs?: BatchJob[]) {
+  for (const { id, schedule } of jobs ?? await batchJobs(d)) {
     if (!schedule || schedule.pause_status === status) continue;
-    await d.api('POST', '/api/2.1/jobs/update', { job_id: jobId, new_settings: { schedule: { ...schedule, pause_status: status } } });
-    console.log(`[power] batch materialization job ${jobId} schedule ${status}`);
+    await d.api('POST', '/api/2.1/jobs/update', { job_id: id, new_settings: { schedule: { ...schedule, pause_status: status } } });
+    console.log(`[power] batch materialization job ${id} schedule ${status}`);
   }
 }
 
@@ -167,8 +185,9 @@ export async function catchUpBatch(): Promise<void> {
   if (!d) return;
   step = 'Checking the batch materialization job';
   try {
-    await setBatchSchedules(d, 'UNPAUSED');
-    for (const jobId of await batchJobs(d)) {
+    const jobs = await batchJobs(d);
+    await setBatchSchedules(d, 'UNPAUSED', jobs);
+    for (const { id: jobId } of jobs) {
       const active = await d.api<{ runs?: Run[] }>('GET', `/api/2.1/jobs/runs/list?job_id=${jobId}&active_only=true&limit=1`);
       let runId = active.runs?.[0]?.run_id;
       if (!runId) {
