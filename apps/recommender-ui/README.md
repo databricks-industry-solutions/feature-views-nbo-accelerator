@@ -35,7 +35,7 @@ npm run build:client
 
 ## Deploy
 
-The root bundle owns this App together with its Lakeflow Jobs and dashboard. Build the client and
+The root bundle owns this App together with its Lakeflow Jobs. Build the client and
 server, then deploy from the repository root:
 
 ```bash

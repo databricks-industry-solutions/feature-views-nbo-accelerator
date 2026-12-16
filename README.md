@@ -78,8 +78,7 @@ Part 2 depends on Part 1. The included end-to-end job runs them in the correct o
 | `notebooks/part2_realtime_two_stage/` | Kafka ingestion, streaming features, and real-time serving |
 | `notebooks/benchmark/` | Serving-latency and event-to-online-freshness measurements |
 | `apps/recommender-ui/` | Customer-facing React/AppKit Databricks App |
-| `dashboards/` | AI/BI Dashboard for model and feature metrics |
-| `resources/` | Lakeflow Jobs, dashboard, and app bundle resources |
+| `resources/` | Lakeflow Jobs and app bundle resources |
 | `scripts/` | Cleanup script |
 
 ## Prerequisites
@@ -162,7 +161,7 @@ bash scripts/cleanup.sh -p <profile> --var warehouse_id=<warehouse-id>
 
 Pass the same `--var` values you used to deploy. The script lists what it will remove; re-run it with
 `--yes` to delete. This removes the feature materializations and their pipelines, the serving
-endpoints, the Lakebase online store, the schema, and the bundle's jobs, app, and dashboard. Delete
+endpoints, the Lakebase online store, the schema, and the bundle's jobs and app. Delete
 the Kafka topic or cluster separately if you no longer need it.
 
 ## Cost considerations

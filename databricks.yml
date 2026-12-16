@@ -29,8 +29,8 @@ variables:
     description: >-
       Schema for all accelerator assets. Defaults to a PER-USER schema derived at deploy time from
       the deploying identity: nbo_${workspace.current_user.short_name} (e.g. nbo_tian_tan) — the same
-      value each notebook auto-derives from current_user(), so notebooks, the AI/BI dashboard
-      (dataset_schema), and the jobs all resolve to one consistent per-user schema on a plain
+      value each notebook auto-derives from current_user(), so notebooks, the app, and the jobs all
+      resolve to one consistent per-user schema on a plain
       `bundle deploy`, with no cross-user collision on a shared catalog. Pin one shared schema with
       --var schema=<name>. (Notebooks still auto-derive nbo_<username> when the widget is blank, for
       standalone runs outside the bundle.)
@@ -39,14 +39,7 @@ variables:
     description: Lakebase online store name (DNS-compliant — lowercase, no underscores). Keep it a simple single word so the streaming FS sink emits an unquoted Postgres target. Batch and streaming features must share this one store (multi-store lookup is unsupported and breaks route-optimized serving).
     default: nbo
   warehouse_id:
-    description: SQL warehouse id for the app and dashboard (required — pass with --var warehouse_id=<id>)
-  dashboard_warehouse_id:
-    description: >-
-      Warehouse backing the AI/BI dashboard. Defaults to warehouse_id. When the workspace has a
-      Lakehouse Realtime (REYDEN) warehouse enabled (gated beta), deploy.local.sh auto-detects it
-      and passes it here so the dashboard runs on the low-latency RT engine; otherwise it falls
-      back to warehouse_id. The dashboard is read-only (SELECT-only), which RT requires.
-    default: ${var.warehouse_id}
+    description: SQL warehouse id for the app (required — pass with --var warehouse_id=<id>)
   kafka_connection:
     description: Existing Unity Catalog Kafka connection name (holds bootstrap servers)
     default: msk_kafka
