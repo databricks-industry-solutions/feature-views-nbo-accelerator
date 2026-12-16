@@ -14,7 +14,7 @@ export interface LinkDeps {
   schema: string;
   rankerEndpoint: string;
   featureEndpoint: string;
-  dashboardId?: string;
+  monitorTable?: string; // catalog.schema.table with a data profile (Lakehouse Monitoring)
 }
 
 interface Feature {
@@ -41,6 +41,7 @@ export async function stepLinks(d: LinkDeps): Promise<StepLinks> {
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.links;
   const url = (p: string) => `${d.host}/${p}`;
   const out: StepLinks = { batch: [], streaming: [], train: [], serve: [], observe: [] };
+  let payloadTable: string | null = null;
   const warn = (what: string) => (e: unknown) => console.warn(`[links] ${what}:`, String(e).slice(0, 200));
 
   await Promise.all([
@@ -85,7 +86,10 @@ export async function stepLinks(d: LinkDeps): Promise<StepLinks> {
         : ac?.enabled !== false && ac?.catalog_name && ac.schema_name
           ? `${ac.catalog_name}.${ac.schema_name}.${ac.state?.payload_table?.name ?? `${ac.table_name_prefix}_payload`}`
           : null;
-      if (table) out.observe.unshift({ label: short(table), kind: 'Inference table', url: url(`explore/data/${path3(table)}`) });
+      if (table) {
+        payloadTable = table;
+        out.observe.unshift({ label: short(table), kind: 'Inference table', url: url(`explore/data/${path3(table)}`) });
+      }
 
       const model = ep.config?.served_entities?.[0];
       if (!model?.entity_name) return;
@@ -107,7 +111,25 @@ export async function stepLinks(d: LinkDeps): Promise<StepLinks> {
   // The lookups run in parallel, so fix the order: what the request reads, then where it is served.
   const SERVE_ORDER = ['FeatureSpec', 'CustomUDF feature', 'CustomUDF function', 'Feature Serving endpoint', 'Model Serving endpoint'];
   out.serve.sort((a, b) => SERVE_ORDER.indexOf(a.kind) - SERVE_ORDER.indexOf(b.kind));
-  if (d.dashboardId) out.observe.push({ label: 'NBO Feature Views Accelerator', kind: 'Monitoring dashboard', url: url(`dashboardsv3/${encodeURIComponent(d.dashboardId)}/published`) });
+
+  // Data profiling (Lakehouse Monitoring): the inference table's own profile, then the unpacked inference log's.
+  const monitorLinks = async (table: string, name: string): Promise<Link[]> => {
+    const m = await d.api<{ dashboard_id?: string; profile_metrics_table_name?: string; drift_metrics_table_name?: string }>(
+      'GET', `/api/2.1/unity-catalog/tables/${encodeURIComponent(table)}/monitor`);
+    const links: Link[] = [];
+    if (m.dashboard_id) links.push({ label: name, kind: 'Monitoring dashboard', url: url(`dashboardsv3/${encodeURIComponent(m.dashboard_id)}/published`) });
+    if (m.profile_metrics_table_name) links.push({ label: short(m.profile_metrics_table_name), kind: 'Profile metrics', url: url(`explore/data/${path3(m.profile_metrics_table_name)}`) });
+    if (m.drift_metrics_table_name) links.push({ label: short(m.drift_metrics_table_name), kind: 'Drift metrics', url: url(`explore/data/${path3(m.drift_metrics_table_name)}`) });
+    return links;
+  };
+  const monitored: Link[] = [];
+  if (payloadTable) monitored.push(...await monitorLinks(payloadTable, 'Inference table monitor').catch((e) => { warn('payload monitor')(e); return []; }));
+  if (d.monitorTable) {
+    monitored.push({ label: short(d.monitorTable), kind: 'Inference log', url: url(`explore/data/${path3(d.monitorTable)}`) });
+    monitored.push(...await monitorLinks(d.monitorTable, 'Inference log monitor').catch((e) => { warn('inference log monitor')(e); return []; }));
+  }
+  const at = out.observe.findIndex((l) => l.kind === 'Model Serving endpoint');
+  out.observe.splice(at < 0 ? out.observe.length : at, 0, ...monitored);
   cached = { at: Date.now(), links: out };
   return out;
 }

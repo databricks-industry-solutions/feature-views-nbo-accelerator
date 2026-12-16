@@ -15,11 +15,13 @@ describe('How it works links', () => {
         config: { served_entities: [{ entity_name: 'c.s.ranker', entity_version: '8' }] },
         ai_gateway: { inference_table_config: { enabled: true, catalog_name: 'c', schema_name: 's', table_name_prefix: 'ranker' } },
       } as T;
+      if (path === '/api/2.1/unity-catalog/tables/c.s.ranker_payload/monitor') return { dashboard_id: 'd0' } as T;
+      if (path === '/api/2.1/unity-catalog/tables/c.s.log/monitor') return { dashboard_id: 'd1', profile_metrics_table_name: 'c.s.log_profile_metrics', drift_metrics_table_name: 'c.s.log_drift_metrics' } as T;
       if (path.startsWith('/api/2.1/unity-catalog/models/')) return { run_id: 'abcdef1234' } as T;
       if (path.startsWith('/api/2.0/mlflow/runs/get')) return { run: { info: { experiment_id: '42' } } } as T;
       throw new Error(`unexpected ${path}`);
     };
-    const l = await stepLinks({ api, host: 'https://ws', catalog: 'c', schema: 's', rankerEndpoint: 'ranker', featureEndpoint: 'fse', dashboardId: 'd1' });
+    const l = await stepLinks({ api, host: 'https://ws', catalog: 'c', schema: 's', rankerEndpoint: 'ranker', featureEndpoint: 'fse', monitorTable: 'c.s.log' });
     expect(l.batch.map((x) => x.url)).toEqual(['https://ws/explore/data/features/c/s/cust_spend_90d']);
     expect(l.streaming.map((x) => x.url)).toEqual(['https://ws/explore/data/features/c/s/cust_clicks_10m']);
     expect(l.serve.map((x) => x.kind)).toEqual(['FeatureSpec', 'CustomUDF feature', 'CustomUDF function', 'Feature Serving endpoint', 'Model Serving endpoint']);
@@ -31,8 +33,12 @@ describe('How it works links', () => {
     ]);
     expect(l.observe.map((x) => x.url)).toEqual([
       'https://ws/explore/data/c/s/ranker_payload',
-      'https://ws/ml/endpoints/ranker',
+      'https://ws/dashboardsv3/d0/published',
+      'https://ws/explore/data/c/s/log',
       'https://ws/dashboardsv3/d1/published',
+      'https://ws/explore/data/c/s/log_profile_metrics',
+      'https://ws/explore/data/c/s/log_drift_metrics',
+      'https://ws/ml/endpoints/ranker',
     ]);
   });
 });

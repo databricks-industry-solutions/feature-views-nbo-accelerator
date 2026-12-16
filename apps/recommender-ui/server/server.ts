@@ -48,8 +48,8 @@ const KAFKA_CREDENTIAL = process.env.KAFKA_CREDENTIAL ?? 'msk_kafka';
 const KAFKA_TOPIC = process.env.KAFKA_TOPIC ?? 'nbo-session-events';
 // Workspace folder holding this bundle's files, for the "Open in workspace" links on How it works.
 const FILES_PATH = (process.env.FILES_PATH ?? '').replace(/\/+$/, '');
-// The bundle's AI/BI dashboard, linked from the Observe at scale step of How it works.
-const DASHBOARD_ID = process.env.DASHBOARD_ID ?? '';
+// Data profile (Lakehouse Monitoring) on the ranker's unpacked inference log (notebook 11), linked from How it works.
+const MONITOR_TABLE = process.env.MONITOR_TABLE ?? `${CATALOG}.${SCHEMA}.nbo_ranker_realtime_inference_log`;
 // Live stream page: the Feature Engineering Stream and the streaming features whose pipelines Warm up starts.
 const LIVE_STREAM = process.env.LIVE_STREAM ?? 'session_events_stream';
 // Lakebase compute of the online store, for the pipeline's own timestamps on the Lakeshore Bank tab.
@@ -555,7 +555,7 @@ createApp({
         };
         res.json(await stepLinks({
           api, host: HOST, catalog: CATALOG, schema: SCHEMA,
-          rankerEndpoint: RANKER_ENDPOINT, featureEndpoint: FEATURE_ENDPOINT, dashboardId: DASHBOARD_ID,
+          rankerEndpoint: RANKER_ENDPOINT, featureEndpoint: FEATURE_ENDPOINT, monitorTable: MONITOR_TABLE,
         }));
       });
 

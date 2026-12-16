@@ -99,3 +99,13 @@ resources:
               topic: ${var.kafka_topic}
               run_freshness: "true"
               results_table: part2_latency_results
+
+        # Unpack the ranker's inference table and profile it (data profiling, formerly Lakehouse Monitoring).
+        # Runs after the benchmark, whose ranker calls are the first rows in the inference table.
+        - task_key: inference_monitoring
+          depends_on: [{ task_key: latency_and_freshness }]
+          notebook_task:
+            notebook_path: ../notebooks/part2_realtime_two_stage/11_inference_monitoring.py
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}

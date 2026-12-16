@@ -228,6 +228,14 @@ ep = w.serving_endpoints.get(ENDPOINT)
 assert ep.route_optimized, f"{ENDPOINT} was created WITHOUT route optimization: delete and recreate"
 print(f"{ENDPOINT} is READY and route-optimized.")
 
+# Inference table: every request and response lands in <catalog>.<schema>.nbo_ranker_realtime_payload, which
+# notebook 11 unpacks into one row per scored offer and monitors with data profiling (Lakehouse Monitoring).
+from databricks.sdk.service.serving import AiGatewayInferenceTableConfig
+w.serving_endpoints.put_ai_gateway(name=ENDPOINT, inference_table_config=AiGatewayInferenceTableConfig(
+    catalog_name=catalog, schema_name=schema, table_name_prefix="nbo_ranker_realtime", enabled=True))
+w.serving_endpoints.wait_get_serving_endpoint_not_updating(name=ENDPOINT)
+print(f"Inference table: {catalog}.{schema}.nbo_ranker_realtime_payload")
+
 # COMMAND ----------
 # MAGIC %md ## Grant the benchmark service principal CAN_QUERY (route-optimized query path)
 # MAGIC The feature-freshness benchmark queries this **route-optimized** endpoint with an OAuth token *downscoped* to
