@@ -837,6 +837,7 @@ createApp({
           void warmServingRetry().catch((e) => console.warn('[warmup] endpoints did not warm:', String(e).slice(0, 200)));
         },
         whenStopped: pause,
+        paused: isPaused,
       } : {}),
       ...(AUTO_OFF_IDLE_MIN > 0 ? {
         autoOff: {

@@ -212,6 +212,50 @@ describe('live pipelines', () => {
     expect(autoOffStatus()?.off_in_s).toBeNull();
   });
 
+  it('watchdog re-stops a pipeline that came back before a Turn off finished', async () => {
+    await turnOff();
+    const ws = workspace();
+    let stopped = 0;
+    let retrying = true; // RETRY_ON_FAILURE starts a new update right after the first stop
+    const api = async <T,>(m: string, p: string, b?: unknown): Promise<T> => {
+      const r = await ws.api<T>(m, p, b);
+      if (retrying && m === 'POST' && p === '/api/2.0/pipelines/rtm2/stop') {
+        retrying = false;
+        Object.assign(ws.state.rtm2, { state: 'RUNNING', update: 'CREATED' });
+      }
+      return r;
+    };
+    startPipelines({ api, stream: 'c.s.stream', features: ['c.s.f1', 'c.s.f2'], whenStopped: async () => { stopped += 1; } }, 0);
+    await turnOff();
+    expect(ws.state.rtm2.state).toBe('RUNNING');
+    expect(stopped).toBe(0); // still waiting for every pipeline to be down
+    await watch();
+    expect(ws.state.rtm2.state).toBe('IDLE');
+    expect(stopped).toBe(1); // the Turn off finishes instead of waiting forever
+  });
+
+  it('watchdog stops pipelines Feature Engineering restarts while the demo is paused', async () => {
+    await turnOff();
+    const ws = workspace();
+    Object.assign(ws.state.rtm2, { state: 'IDLE', update: 'CANCELED' });
+    let paused = true;
+    startPipelines({ api: ws.api, stream: 'c.s.stream', features: ['c.s.f1', 'c.s.f2'], paused: () => paused }, 0);
+    Object.assign(ws.state.ing, { state: 'RUNNING', update: 'RUNNING' }); // the Stream's 2-hourly recovery
+    Object.assign(ws.state.rtm1, { state: 'RUNNING', update: 'CREATED' }); // a RETRY_ON_FAILURE update
+    await watch();
+    expect(ws.calls.sort()).toEqual(['POST /api/2.0/pipelines/ing/stop', 'POST /api/2.0/pipelines/rtm1/stop']);
+    expect(Object.values(ws.state).every((p) => p.state === 'IDLE')).toBe(true);
+
+    // Not paused: an FE restart of a Real-Time Mode pipeline is left to auto-off.
+    paused = false;
+    ws.calls.length = 0;
+    Object.assign(ws.state.ing, { state: 'RUNNING', update: 'RUNNING' });
+    Object.assign(ws.state.rtm1, { state: 'RUNNING', update: 'RUNNING' });
+    await watch();
+    expect(ws.calls).toEqual([]);
+    await turnOff();
+  });
+
   it('watchdog leaves a fresh Warm up alone', async () => {
     await turnOff();
     const ws = workspace();

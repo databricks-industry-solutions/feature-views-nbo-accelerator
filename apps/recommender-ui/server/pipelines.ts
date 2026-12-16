@@ -14,6 +14,8 @@ export interface PipelineDeps {
   // it has to be up first. Turn off runs whenStopped once every pipeline has stopped.
   prepare?: () => Promise<void>;
   whenStopped?: () => Promise<void>;
+  // Whether the demo is paused (online store off). While paused, no live pipeline should run without a Warm up.
+  paused?: () => boolean;
   // Turn off on its own after idleMs with no user activity, unless busy() (e.g. live traffic running).
   autoOff?: { idleMs: number; lastActivity: () => number; busy: () => boolean; before?: () => void };
 }
@@ -231,13 +233,33 @@ async function afterStop(d: PipelineDeps) {
   await d.whenStopped?.().catch((e) => { actionError = String(e).slice(0, 300); });
 }
 
-/** One watchdog pass: finish a pending Turn off, and stop ingestion that runs with no Real-Time Mode pipeline. */
+/** Stop pipelines that run while the demo should be off: a Turn off is still finishing, or the demo is paused and
+ *  nobody pressed Warm up. Feature Engineering starts them again on its own (the Stream's 2-hourly recovery, then
+ *  RETRY_ON_FAILURE every ~11 min because they fail on the paused online store), so every pass stops them again.
+ *  Without this a pending Turn off waits forever for all of them to be down at once, and auto-off never fires. */
+async function stopUnwanted(d: PipelineDeps): Promise<boolean> {
+  const warmRecently = preparing || queued || Date.now() - requestedAt < WARM_GRACE_MS;
+  if (!pauseWhenStopped && !(d.paused?.() && !warmRecently)) return false;
+  const back = pipes.filter((p) => (p.state === 'RUNNING' || STARTING.has(p.state)) && !(p.update !== null && STOPPING_UPDATE.has(p.update)));
+  for (const p of back) {
+    console.log(`[watchdog] stopping ${p.label} (${p.id}): the demo is ${pauseWhenStopped ? 'turning off' : 'paused'}`);
+    await d.api('POST', `/api/2.0/pipelines/${p.id}/stop`).catch((e) => console.warn('[watchdog] stop failed:', String(e).slice(0, 200)));
+  }
+  return back.length > 0;
+}
+
+/** One watchdog pass: stop pipelines that came back while off, finish a pending Turn off, and stop ingestion that
+ *  runs with no Real-Time Mode pipeline. */
 export async function watch(): Promise<void> {
   const d = deps;
   if (!d) return;
   refreshedAt = 0;
   await refresh();
   if (readError || !loaded) return;
+  if (await stopUnwanted(d)) {
+    refreshedAt = 0;
+    await refresh();
+  }
   await afterStop(d);
   if (await autoOff(d)) return;
   const rtmActive = pipes.some((p) => p.role === 'rtm' && ACTIVE.has(p.state));
