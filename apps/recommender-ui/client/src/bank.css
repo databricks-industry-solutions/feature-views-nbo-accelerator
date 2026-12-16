@@ -295,6 +295,12 @@
 .nbo2 .explain pre.code { height: 400px; white-space: pre-wrap; overflow-wrap: break-word; }
 .nbo2 pre.code .ln { display: block; padding-left: calc(var(--i) + 4ch); text-indent: -4ch; }
 .nbo2 .explain .card p { margin: 6px 0 0; color: #374151; font-size: 13px; }
+.nbo2 .ws-links { margin-top: 14px; border-top: 1px solid #e5e7eb; padding-top: 10px; }
+.nbo2 .ws-links h4 { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.nbo2 .ws-links ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.nbo2 .ws-links li { display: grid; grid-template-columns: 11.5em minmax(0, 1fr); gap: 8px; font-size: 12.5px; align-items: baseline; }
+.nbo2 .ws-links li span { color: var(--muted); }
+.nbo2 .ws-links a { color: var(--red); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
 .nbo2 pre.code { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: 12px 14px; font-size: 11.5px; line-height: 1.55; overflow: auto; margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .nbo2 pre.code .k { color: #93c5fd; } .nbo2 pre.code .s { color: #fca5a5; } .nbo2 pre.code .c { color: #64748b; }
 

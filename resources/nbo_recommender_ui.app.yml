@@ -24,6 +24,8 @@ resources:
           - { name: KAFKA_TOPIC, value: '${var.kafka_topic}' }
           # How it works links each code excerpt to the file this bundle deployed.
           - { name: FILES_PATH, value: '${workspace.file_path}' }
+          # How it works links the Observe at scale step to this bundle's dashboard.
+          - { name: DASHBOARD_ID, value: '${resources.dashboards.nbo_dashboard.id}' }
           # Lakebase compute of the online store: the Lakeshore Bank tab reads each click's pipeline timestamps
           # (output_time, commit_time) from the streaming online tables. The app service principal needs a
           # Postgres role with SELECT on them (README, Prerequisites).

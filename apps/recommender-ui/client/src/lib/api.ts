@@ -216,8 +216,12 @@ async function call<T>(path: string, body?: unknown, method?: string, timeoutMs?
   return data as T;
 }
 
+export interface WorkspaceLink { label: string; kind: string; url: string }
+export interface StepLinks { batch: WorkspaceLink[]; streaming: WorkspaceLink[]; train: WorkspaceLink[]; serve: WorkspaceLink[]; observe: WorkspaceLink[] }
+
 export const api = {
   config: () => call<AppConfig>('/api/config'),
+  links: () => call<StepLinks>('/api/links'),
   accounts: () => call<{ accounts: Account[] }>('/api/accounts'),
   offers: () => call<{ offers: Offer[] }>('/api/offers'),
   recommend: (customer_id: string | null, ctx: RecommendCtx) =>

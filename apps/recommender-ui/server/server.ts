@@ -5,6 +5,7 @@ import { freshnessRows, pingLakebase, pipelineTimesError, startPipelineTimes, wa
 import { cursorNow, freshPointsSince, lastRunSnapshot, lastVisitAt, latestFinished, pointsSince, probeFreshness, produceEvents, startStream, startTraffic, stats, stopTraffic, touch, trafficState, VISIT_WINDOW_MS } from './stream.js';
 import { autoOffStatus, pipelinesRunning, pipelineStatus, startPipelines, turnOff, warmUp } from './pipelines.js';
 import { catchUpBatch, holdPaused, isPaused, pause, powerReady, powerStatus, resume, startPower } from './power.js';
+import { stepLinks } from './links.js';
 import { assertRecommendationGoal, constrainOffersForContext, constrainOffersForGoal } from '../shared/recommendation.js';
 
 // ---------------------------------------------------------------------------
@@ -47,6 +48,8 @@ const KAFKA_CREDENTIAL = process.env.KAFKA_CREDENTIAL ?? 'msk_kafka';
 const KAFKA_TOPIC = process.env.KAFKA_TOPIC ?? 'nbo-session-events';
 // Workspace folder holding this bundle's files, for the "Open in workspace" links on How it works.
 const FILES_PATH = (process.env.FILES_PATH ?? '').replace(/\/+$/, '');
+// The bundle's AI/BI dashboard, linked from the Observe at scale step of How it works.
+const DASHBOARD_ID = process.env.DASHBOARD_ID ?? '';
 // Live stream page: the Feature Engineering Stream and the streaming features whose pipelines Warm up starts.
 const LIVE_STREAM = process.env.LIVE_STREAM ?? 'session_events_stream';
 // Lakebase compute of the online store, for the pipeline's own timestamps on the Lakeshore Bank tab.
@@ -541,6 +544,19 @@ createApp({
           catalog: CATALOG, schema: SCHEMA, ranker_endpoint: RANKER_ENDPOINT, feature_endpoint: FEATURE_ENDPOINT, traffic_enabled: true,
           workspace_host: HOST, files_path: FILES_PATH,
         });
+      });
+
+      // How it works: the Unity Catalog and workspace objects behind each step, read as the app service principal.
+      app.get('/api/links', async (_req, res) => {
+        const api = async <T,>(method: string, path: string): Promise<T> => {
+          const r = await fetch(`${HOST}${path}`, { method, headers: { Authorization: `Bearer ${await getToken()}` } });
+          if (!r.ok) throw new Error(`${method} ${path.split('?')[0]} ${r.status}: ${(await r.text()).slice(0, 200)}`);
+          return (await r.json()) as T;
+        };
+        res.json(await stepLinks({
+          api, host: HOST, catalog: CATALOG, schema: SCHEMA,
+          rankerEndpoint: RANKER_ENDPOINT, featureEndpoint: FEATURE_ENDPOINT, dashboardId: DASHBOARD_ID,
+        }));
       });
 
       // Sample customers (real data from Unity Catalog via the SQL warehouse).

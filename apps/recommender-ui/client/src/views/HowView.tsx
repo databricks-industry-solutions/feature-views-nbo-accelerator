@@ -2,11 +2,15 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useOutletContext } from 'react-router';
 import type { ShellContext } from '@/App';
 import { SNIPPETS, workspaceUrl } from '@/lib/code';
+import { api, type StepLinks } from '@/lib/api';
 
 interface Step {
   t: string;
   b: string;
 }
+
+// Which Unity Catalog and workspace objects each step links to (STEPS order).
+const STEP_LINKS: (keyof StepLinks)[] = ['batch', 'streaming', 'train', 'serve', 'observe'];
 
 // The code for each step is real: lib/code.ts cuts it from the accelerator's files (see SNIPPETS).
 const STEPS: Step[] = [
@@ -93,6 +97,7 @@ export function HowView() {
   const [snipId, setSnipId] = useState(SNIPPETS[0].id);
   const [playing, setPlaying] = useState(false);
   const [flows, setFlows] = useState<Flow[]>([]);
+  const [links, setLinks] = useState<StepLinks | null>(null);
   const archRef = useRef<HTMLDivElement>(null);
   const boxRefs = useRef<Partial<Record<BoxId, HTMLDivElement | null>>>({});
 
@@ -110,6 +115,11 @@ export function HowView() {
     setStep(target.step);
     setSnipId(target.id);
   };
+
+  useEffect(() => {
+    api.links().then(setLinks).catch(() => setLinks(null));
+  }, []);
+  const stepLinks = links?.[STEP_LINKS[step]] ?? [];
 
   useEffect(() => {
     if (!playing) return;
@@ -296,6 +306,21 @@ export function HowView() {
           <div className="card">
             <h3>{s.t}</h3>
             <p>{s.b}</p>
+            {stepLinks.length > 0 && (
+              <div className="ws-links">
+                <h4>Open in Databricks</h4>
+                <ul>
+                  {stepLinks.map((l) => (
+                    <li key={`${l.kind}-${l.url}`}>
+                      <span>{l.kind}</span>
+                      <a href={l.url} target="_blank" rel="noreferrer">
+                        {l.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
           <div className="card">
             <h3>The code</h3>
