@@ -114,13 +114,17 @@ for table, profile in PROFILES.items():
         )
         print(f"{table}: created profile ({monitor.status})")
 
-# Wait for each profile to become active, then refresh it so its dashboard has data now.
+# Wait for each profile to become active, then refresh it so its dashboard has data now. A profile allows one
+# refresh at a time: creating it queues one, and a scheduled or earlier refresh may still be running, so reuse that
+# one instead of starting another (run_refresh fails while a refresh is pending or running).
 for table in PROFILES:
     for _ in range(60):
         monitor = w.quality_monitors.get(table_name=table)
         if str(monitor.status).endswith("ACTIVE"):
             break
         time.sleep(10)
-    refresh = w.quality_monitors.run_refresh(table_name=table)
-    print(f"{table}: refresh {refresh.refresh_id} started, dashboard "
-          f"{w.config.host}/dashboardsv3/{monitor.dashboard_id}/published")
+    active = [r for r in (w.quality_monitors.list_refreshes(table_name=table).refreshes or [])
+              if str(r.state).split(".")[-1] in ("PENDING", "RUNNING")]
+    refresh = active[0] if active else w.quality_monitors.run_refresh(table_name=table)
+    print(f"{table}: refresh {refresh.refresh_id} {'already ' + str(refresh.state).split('.')[-1].lower() if active else 'started'}, "
+          f"dashboard {w.config.host}/dashboardsv3/{monitor.dashboard_id}/published")
