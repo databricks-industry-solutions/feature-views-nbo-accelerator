@@ -187,6 +187,13 @@ pip_requirements = [
 
 MODEL = f"{catalog}.{schema}.nbo_ranker_realtime"
 with mlflow.start_run(run_name="nbo_ranker_realtime"):
+    mlflow.log_metric("val_auc", val_auc)
+    # Record the label table (and its Delta version) as the run's training input, before fe.log_model, so the
+    # model version's lineage shows the dataset it was trained on next to the Feature Views from the training set.
+    LABELS = f"{catalog}.{schema}.labels"
+    labels_version = spark.sql(f"DESCRIBE HISTORY `{catalog}`.{schema}.labels LIMIT 1").first()["version"]
+    mlflow.log_input(mlflow.data.from_spark(spark.table(LABELS), table_name=LABELS, version=str(labels_version)),
+                     context="training")
     fe.log_model(model=model, artifact_path="model", flavor=mlflow.sklearn,
                  training_set=ts, registered_model_name=MODEL,
                  pip_requirements=pip_requirements,

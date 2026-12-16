@@ -109,6 +109,12 @@ with mlflow.start_run(run_name="nbo_ranker") as run:
     auc = roc_auc_score(yte, model.predict_proba(Xte)[:, 1])
     mlflow.log_metric("val_auc", auc)
     print("val_auc:", auc)
+    # Record the label table (and its Delta version) as the run's training input, before fe.log_model, so the
+    # model version's lineage shows the dataset it was trained on next to the Feature Views from the training set.
+    LABELS = f"{catalog}.{schema}.labels"
+    labels_version = spark.sql(f"DESCRIBE HISTORY `{catalog}`.{schema}.labels LIMIT 1").first()["version"]
+    mlflow.log_input(mlflow.data.from_spark(spark.table(LABELS), table_name=LABELS, version=str(labels_version)),
+                     context="training")
     fe.log_model(model=model, artifact_path="ranker", flavor=mlflow.sklearn,
                  training_set=training_set, registered_model_name=MODEL_NAME,
                  pip_requirements=pip_requirements)
